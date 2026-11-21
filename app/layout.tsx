@@ -5,6 +5,7 @@ import Nav from "@/components/layout/Nav";
 import Footer from "@/components/layout/Footer";
 import ClientEffects from "@/components/layout/ClientEffects";
 import Analytics from "@/components/ui/Analytics";
+import CarvisWidget from "@/components/carvis/CarvisWidget";
 
 const geist = Geist({
   variable: "--font-geist",
@@ -83,6 +84,7 @@ export default function RootLayout({
         <Nav />
         <main className="flex-grow pt-20 flex flex-col">{children}</main>
         <Footer />
+        <CarvisWidget />
       </body>
     </html>
   );
