@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import RichText from "@/components/carvis/RichText";
 import { CARVIS_CATALOG, CARVIS_ZONES } from "@/lib/carvis/catalog";
+import {
+  buildServiceIntentText,
+  sanitizeCarvisMemory,
+  type CarvisField,
+  type CarvisMemory,
+} from "@/lib/carvis/conversation";
 
 type ChatRole = "user" | "carvis";
 
@@ -11,20 +18,18 @@ interface ChatMessage {
   text: string;
 }
 
-interface TurnIntent {
-  zoneCode: string | null;
-  catalogCode: string | null;
-  vehicleSummary: string | null;
-  pickupAddress: string | null;
-  intentText: string;
-  missingFields: string[];
+interface TurnState {
+  memory: CarvisMemory;
+  missingFields: CarvisField[];
+  ready: boolean;
+  capturedNow: CarvisField[];
 }
 
 interface TurnResponse {
   data?: {
     reply?: string;
     transcript?: string;
-    intent?: TurnIntent;
+    state?: TurnState;
   };
   error?: string;
 }
@@ -37,6 +42,59 @@ interface SubmitResult {
 
 const APP_URL = "https://app.tallerexpress.one";
 const PRIVACY_URL = "/privacidad";
+const MEMORY_STORAGE_KEY = "carvis.memory.v1";
+const MESSAGES_STORAGE_KEY = "carvis.messages.v1";
+
+const emptyMemory = (): CarvisMemory => ({
+  serviceCode: null,
+  serviceLabel: null,
+  vehicleMake: null,
+  vehicleModel: null,
+  vehicleYear: null,
+  plate: null,
+  zoneCode: null,
+  zoneLabel: null,
+  address: null,
+  customerName: null,
+  phone: null,
+  requestSummary: null,
+});
+
+const isMemoryReady = (memory: CarvisMemory): boolean =>
+  Boolean(
+    memory.serviceCode &&
+      memory.vehicleMake &&
+      memory.vehicleModel &&
+      memory.plate &&
+      memory.zoneCode &&
+      memory.address &&
+      memory.customerName &&
+      memory.phone,
+  );
+
+const welcomeMessage = (): ChatMessage => ({
+  id: "welcome",
+  role: "carvis",
+  text: "¡Qué onda! Soy CARVIS, tu asesor de servicio de Taller Express. Contame qué le pasa a tu carro o qué mantenimiento querés hacer, y te armo la recogida paso a paso.",
+});
+
+const parseStoredMessages = (raw: string): ChatMessage[] | null => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const messages = parsed.filter(
+      (item): item is ChatMessage =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as ChatMessage).id === "string" &&
+        ((item as ChatMessage).role === "user" || (item as ChatMessage).role === "carvis") &&
+        typeof (item as ChatMessage).text === "string",
+    );
+    return messages.length > 0 ? messages.slice(-60) : null;
+  } catch {
+    return null;
+  }
+};
 
 const SUGGESTIONS = [
   { label: "Cambio de aceite", text: "Necesito un cambio de aceite para mi carro." },
@@ -101,17 +159,27 @@ const CarvisMark = () => (
 
 export default function CarvisWidget() {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "carvis",
-      text: "¡Qué onda! Soy CARVIS, tu agente automotriz. Contame qué le pasa a tu carro y te digo qué hacer, cuánto cuesta y cómo lo recogemos.",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (typeof window === "undefined") return [welcomeMessage()];
+    try {
+      const saved = window.sessionStorage.getItem(MESSAGES_STORAGE_KEY);
+      return (saved && parseStoredMessages(saved)) || [welcomeMessage()];
+    } catch {
+      return [welcomeMessage()];
+    }
+  });
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [intent, setIntent] = useState<TurnIntent | null>(null);
+  const [memory, setMemory] = useState<CarvisMemory>(() => {
+    if (typeof window === "undefined") return emptyMemory();
+    try {
+      const saved = window.sessionStorage.getItem(MEMORY_STORAGE_KEY);
+      return saved ? sanitizeCarvisMemory(JSON.parse(saved)) : emptyMemory();
+    } catch {
+      return emptyMemory();
+    }
+  });
   const [panel, setPanel] = useState<"chat" | "form" | "done">("chat");
   const [form, setForm] = useState<FormState>(initialForm);
   const [consent, setConsent] = useState(false);
@@ -121,16 +189,44 @@ export default function CarvisWidget() {
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [engineUp, setEngineUp] = useState<boolean | null>(null);
 
+  const ready = isMemoryReady(memory);
   const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelTitleId = useId();
   const descId = useId();
+
+  // Mantiene la conversación viva si el usuario recarga la página a mitad del flujo.
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(memory));
+    } catch {
+      // Sin persistencia; el estado sigue vivo en el componente.
+    }
+  }, [memory]);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(MESSAGES_STORAGE_KEY, JSON.stringify(messages.slice(-60)));
+    } catch {
+      // Sin persistencia; el estado sigue vivo en el componente.
+    }
+  }, [messages]);
 
   useEffect(() => {
     if (!open) return;
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, open, panel]);
+
+  // Textarea multilínea que crece con el contenido, sin scroll horizontal.
+  useEffect(() => {
+    const node = inputRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    const next = Math.min(node.scrollHeight, 120);
+    node.style.height = `${next}px`;
+    node.style.overflowY = node.scrollHeight > 120 ? "auto" : "hidden";
+  }, [input, open, panel]);
 
   useEffect(() => {
     if (!open) return;
@@ -175,7 +271,7 @@ export default function CarvisWidget() {
         const res = await fetch("/api/carvis/turn", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, memory }),
         });
         const json = (await res.json()) as TurnResponse;
 
@@ -188,17 +284,18 @@ export default function CarvisWidget() {
           ...current,
           { id: `c-${Date.now()}`, role: "carvis", text: json.data?.reply ?? "" },
         ]);
-        if (json.data.intent) setIntent(json.data.intent);
+        if (json.data.state?.memory) setMemory(json.data.state.memory);
       } catch {
         setError("Se cayó la conexión. Revisá tu internet e intentá de nuevo.");
       } finally {
         setSending(false);
       }
     },
-    [sending],
+    [memory, sending],
   );
 
   const openForm = useCallback(() => {
+    if (!isMemoryReady(memory)) return;
     setSubmitError(null);
     setResult(null);
     setPanel("form");
@@ -209,14 +306,27 @@ export default function CarvisWidget() {
     );
     setForm((current) => ({
       ...current,
-      catalog_code: intent?.catalogCode ?? current.catalog_code,
-      zone_code: intent?.zoneCode ?? current.zone_code,
-      pickup_address_reference: current.pickup_address_reference || (intent?.pickupAddress ?? ""),
+      display_name: current.display_name || memory.customerName || "",
+      phone: current.phone || memory.phone || "",
+      plate_number: current.plate_number || memory.plate || "",
+      make: current.make || memory.vehicleMake || "",
+      model: current.model || memory.vehicleModel || "",
+      year: current.year || memory.vehicleYear || "",
+      zone_code: current.zone_code || memory.zoneCode || "",
+      catalog_code: current.catalog_code || memory.serviceCode || "",
+      pickup_address_reference: current.pickup_address_reference || memory.address || "",
     }));
-  }, [intent]);
+  }, [memory]);
 
   const update = (field: keyof FormState) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));
+  };
+
+  // Enter envía; Shift+Enter inserta un salto de línea.
+  const onComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (!sending) void sendMessage(input);
   };
 
   const submitRequest = async (event: React.FormEvent) => {
@@ -249,9 +359,7 @@ export default function CarvisWidget() {
           },
           zone_code: form.zone_code,
           catalog_code: form.catalog_code,
-          service_intent_text:
-            intent?.intentText?.trim() ||
-            `Solicitud creada desde el website para ${form.catalog_code}.`,
+          service_intent_text: buildServiceIntentText(memory),
           pickup_address_reference: form.pickup_address_reference,
           preferred_window_notes: form.preferred_window_notes || null,
           consent: { accepted: true },
@@ -290,6 +398,25 @@ export default function CarvisWidget() {
     setOpen(false);
     setPanel("chat");
     setSubmitError(null);
+  };
+
+  const resetConversation = () => {
+    setMessages([welcomeMessage()]);
+    setMemory(emptyMemory());
+    setForm(initialForm);
+    setConsent(false);
+    setResult(null);
+    setSubmitError(null);
+    setError(null);
+    setInput("");
+    setPanel("chat");
+    setIdempotencyKey("");
+    try {
+      window.sessionStorage.removeItem(MEMORY_STORAGE_KEY);
+      window.sessionStorage.removeItem(MESSAGES_STORAGE_KEY);
+    } catch {
+      // Sin persistencia.
+    }
   };
 
   const fieldClass =
@@ -362,7 +489,11 @@ export default function CarvisWidget() {
                         : "max-w-[90%] rounded-[18px] rounded-tl-[6px] border border-te-glass-border bg-te-glass-bg px-3.5 py-2.5 font-body text-[14px] leading-relaxed text-te-text"
                     }
                   >
-                    {message.text}
+                    {message.role === "user" ? (
+                      <span className="whitespace-pre-wrap break-words">{message.text}</span>
+                    ) : (
+                      <RichText text={message.text} />
+                    )}
                   </div>
                 ))}
 
@@ -392,7 +523,7 @@ export default function CarvisWidget() {
                 )}
               </div>
 
-              {intent?.catalogCode && !sending && (
+              {ready && !sending && (
                 <div className="border-t border-te-glass-border px-4 py-3">
                   <button
                     type="button"
@@ -409,26 +540,28 @@ export default function CarvisWidget() {
                   event.preventDefault();
                   void sendMessage(input);
                 }}
-                className="flex items-center gap-2 border-t border-te-glass-border px-3 py-3"
+                className="flex items-end gap-2 border-t border-te-glass-border px-3 py-3"
               >
                 <label htmlFor="carvis-input" className="sr-only">
                   Escribile a CARVIS
                 </label>
-                <input
+                <textarea
                   ref={inputRef}
                   id="carvis-input"
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={onComposerKeyDown}
+                  rows={1}
                   maxLength={1000}
                   autoComplete="off"
-                  placeholder="Ej. mi carro hace un ruido al frenar…"
-                  className="min-w-0 flex-1 rounded-full border border-te-input-border bg-te-input-bg px-4 py-2.5 font-body text-[14px] text-te-text placeholder:text-te-muted/70 outline-none transition-colors focus:border-te-orange/60"
+                  placeholder="Escribí tu mensaje… (Shift+Enter para salto de línea)"
+                  className="max-h-[120px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words rounded-[18px] border border-te-input-border bg-te-input-bg px-4 py-2.5 font-body text-[14px] leading-relaxed text-te-text placeholder:text-te-muted/70 outline-none transition-colors focus:border-te-orange/60"
                 />
                 <button
                   type="submit"
                   disabled={sending || input.trim().length === 0}
                   aria-label="Enviar mensaje"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-te-orange text-[#111111] transition-opacity disabled:opacity-40"
+                  className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-te-orange text-[#111111] transition-opacity disabled:opacity-40"
                 >
                   <SendIcon />
                 </button>
@@ -586,12 +719,7 @@ export default function CarvisWidget() {
                 </a>
                 <button
                   type="button"
-                  onClick={() => {
-                    setPanel("chat");
-                    setResult(null);
-                    setConsent(false);
-                    setForm(initialForm);
-                  }}
+                  onClick={resetConversation}
                   className="w-full rounded-full border border-te-glass-border px-4 py-2.5 font-body text-[13px] text-te-muted hover:text-te-text"
                 >
                   Hacer otra pregunta

@@ -1,5 +1,6 @@
-import { isCatalogCode, isZoneCode } from "./catalog";
+import { CARVIS_CATALOG, CARVIS_ZONES, isCatalogCode, isZoneCode } from "./catalog";
 import { PRIVACY_POLICY_VERSION, SOURCE_CHANNEL } from "./config";
+import { sanitizeCarvisMemory, type CarvisMemory } from "./conversation";
 
 export interface ServiceRequestPayload {
   customer: {
@@ -40,7 +41,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Quita controles y ángulos, colapsa espacios y recorta a `max`. */
 const clean = (value: unknown, max: number): string => {
   if (typeof value !== "string") return "";
-  // eslint-disable-next-line no-control-regex
   return value.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 };
 
@@ -171,16 +171,27 @@ export function validateServiceRequest(input: unknown): ValidationResult {
 export const isValidIdempotencyKey = (value: unknown): value is string =>
   typeof value === "string" && /^[\x21-\x7e]{8,128}$/.test(value);
 
-export function validateTurnInput(input: unknown): { ok: true; text: string; zoneCode: string | null; catalogCode: string | null } | { ok: false; message: string } {
+export function validateTurnInput(
+  input: unknown,
+):
+  | { ok: true; text: string; memory: CarvisMemory }
+  | { ok: false; message: string } {
   const root = asObject(input);
   const text = clean(root.text, 1000);
   if (text.length < 1) return { ok: false, message: "Escribí tu pregunta para CARVIS." };
+
+  // Compatibilidad con clientes anteriores que mandaban la selección de la tarjeta.
   const zone = clean(root.zone_code, 60).toUpperCase();
   const catalog = clean(root.catalog_code, 60).toUpperCase();
-  return {
-    ok: true,
-    text,
-    zoneCode: isZoneCode(zone) ? zone : null,
-    catalogCode: isCatalogCode(catalog) ? catalog : null,
-  };
+  const memory = sanitizeCarvisMemory(root.memory);
+  if (!memory.zoneCode && isZoneCode(zone)) {
+    memory.zoneCode = zone;
+    memory.zoneLabel = CARVIS_ZONES.find((item) => item.code === zone)?.label ?? null;
+  }
+  if (!memory.serviceCode && isCatalogCode(catalog)) {
+    memory.serviceCode = catalog;
+    memory.serviceLabel = CARVIS_CATALOG.find((item) => item.code === catalog)?.label ?? null;
+  }
+
+  return { ok: true, text, memory };
 }
