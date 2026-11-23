@@ -221,6 +221,22 @@ test("no confunde zona, año ni placa con nombre o teléfono", () => {
   assert.equal(prefixed.memory.plate, "P123456");
 });
 
+test("conserva el sufijo alfanumérico de la placa entre turnos, en el resumen y en la solicitud", () => {
+  for (const [message, plate] of [
+    ["La placa es p999-e2e, en Santa Tecla", "P999-E2E"],
+    ["Mi Toyota Corolla 2018 lleva P999-E2E.", "P999-E2E"],
+    ["P999E2E", "P999E2E"],
+    ["placa AB 12-2B", "AB12-2B"],
+  ]) {
+    const first = turn(message);
+    assert.equal(first.memory.plate, plate);
+    const next = turn("¿Qué te falta?", sanitizeCarvisMemory(first.memory));
+    assert.equal(next.memory.plate, plate);
+    assert.ok(summarizeCarvisMemory(next.memory).includes(`placa **${plate}**`));
+    assert.ok(buildServiceIntentText(next.memory).includes(`placa ${plate}.`));
+  }
+});
+
 test("fusiona la intención de la plataforma sin pisar la memoria", () => {
   const base = sanitizeCarvisMemory({ serviceCode: "OIL_CHANGE" });
   const merged = mergeCarvisMemory(

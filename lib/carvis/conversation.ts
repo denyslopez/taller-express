@@ -119,10 +119,11 @@ const zoneItem = (code: string | null | undefined) =>
   code ? CARVIS_ZONES.find((zone) => zone.code === code) ?? null : null;
 
 const normalizePlate = (value: unknown): string | null => {
-  const raw = clean(value, MAX.plate);
+  const raw = typeof value === "string" ? value.toUpperCase().replace(/[^A-Z0-9-]/g, "") : "";
   if (!raw) return null;
-  const plate = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, MAX.plate);
-  return plate.length >= 4 ? plate : null;
+  // Conserva el guion de un sufijo con letras y normaliza el formato numérico histórico.
+  const plate = /-[A-Z0-9]*[A-Z][A-Z0-9]*$/.test(raw) ? raw : raw.replace(/-/g, "");
+  return plate.length >= 4 && plate.length <= MAX.plate ? plate : null;
 };
 
 const normalizeYear = (value: unknown): string | null => {
@@ -366,9 +367,10 @@ const YEAR_RE = /(?<![A-Za-z0-9])(19[5-9]\d|20[0-3]\d)(?![0-9])/;
 
 const detectYear = (original: string): string | null => YEAR_RE.exec(original)?.[1] ?? null;
 
-const PLATE_PREFIX_RE =
-  /\b(?:placa|placas)\s*(?:es|:|-)?\s*([A-Z]{1,3}[-\s]?\d{3,6}|[A-Z]{2,4}[-\s]?\d{2,6}[A-Z]?)\b/i;
-const PLATE_RE = /\b([A-Z]{1,3}-?\d{3,6}|[A-Z]{2,4}-?\d{2,6}[A-Z]?)\b/i;
+const platePattern = (separator: string) =>
+  `((?:[A-Z]{1,3}${separator}\\d{3,6}|[A-Z]{2,4}${separator}\\d{2,6})(?:-[A-Z0-9]+|[A-Z][A-Z0-9]*)?)(?![\\w-])`;
+const PLATE_PREFIX_RE = new RegExp("\\bplacas?\\s*(?:es|:|-)?\\s*" + platePattern("[-\\s]?"), "i");
+const PLATE_RE = new RegExp("\\b" + platePattern("-?"), "i");
 const PLATE_STOP_PREFIX = new Set(["ANO", "ANOS", "KM", "KMS", "TEL", "CEL", "WHATSAPP", "MODELO"]);
 
 const detectPlate = (original: string, expected: CarvisField | null): string | null => {

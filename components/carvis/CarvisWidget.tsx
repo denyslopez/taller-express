@@ -103,6 +103,8 @@ const SUGGESTIONS = [
   { label: "Diagnóstico", text: "Mi carro tiene una luz encendida y necesito un diagnóstico." },
 ];
 
+const PICKUP_WINDOWS = ["Mañana (8:00–11:00)", "Mediodía (11:00–14:00)", "Tarde (14:00–17:00)"];
+
 const initialForm = {
   display_name: "",
   phone: "",
@@ -625,7 +627,7 @@ export default function CarvisWidget() {
 
                 <label className="block">
                   <span className="mb-1 block font-body text-[11px] uppercase tracking-wider text-te-muted">Servicio *</span>
-                  <select required value={form.catalog_code} onChange={update("catalog_code")} className={fieldClass}>
+                  <select required value={form.catalog_code} onChange={update("catalog_code")} className={`${fieldClass} scheme-dark [.light_&]:scheme-light [&>option]:bg-te-bg-alt [&>option]:text-te-text`}>
                     <option value="">Elegí uno</option>
                     {CARVIS_CATALOG.map((item) => (
                       <option key={item.code} value={item.code}>
@@ -652,10 +654,23 @@ export default function CarvisWidget() {
                   <textarea required minLength={3} maxLength={500} rows={2} value={form.pickup_address_reference} onChange={update("pickup_address_reference")} className={`${fieldClass} resize-none`} placeholder="Colonia Escalón, calle La Mascota 245, portón negro" />
                 </label>
 
-                <label className="block sm:col-span-2">
-                  <span className="mb-1 block font-body text-[11px] uppercase tracking-wider text-te-muted">Horario preferido</span>
-                  <input maxLength={500} value={form.preferred_window_notes} onChange={update("preferred_window_notes")} className={fieldClass} placeholder="Mañanas, de 8 a 11" />
-                </label>
+                <div className="sm:col-span-2">
+                  <label htmlFor="carvis-pickup-window" className="mb-1 block font-body text-[11px] uppercase tracking-wider text-te-muted">Horario preferido</label>
+                  <div role="group" aria-label="Franjas de recogida" className="mb-2 flex flex-wrap gap-2">
+                    {PICKUP_WINDOWS.map((windowLabel) => (
+                      <button
+                        key={windowLabel}
+                        type="button"
+                        aria-pressed={form.preferred_window_notes === windowLabel}
+                        onClick={() => setForm((current) => ({ ...current, preferred_window_notes: windowLabel }))}
+                        className="rounded-full border border-te-input-border bg-te-input-bg px-3 py-1.5 font-body text-[12px] text-te-text hover:border-te-orange focus-visible:outline-te-orange aria-pressed:border-te-orange aria-pressed:bg-te-orange aria-pressed:text-[#111111]"
+                      >
+                        {windowLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <input id="carvis-pickup-window" maxLength={500} value={form.preferred_window_notes} onChange={update("preferred_window_notes")} className={fieldClass} placeholder="O escribí tu horario" />
+                </div>
               </div>
 
               <label className="flex items-start gap-2.5 rounded-[14px] border border-te-glass-border bg-te-glass-bg p-3">
