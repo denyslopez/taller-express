@@ -1,0 +1,99 @@
+{
+  "project": "Taller Express",
+  "repo": "denyslopez/taller-express",
+  "local_path": "C:\\DEV\\Code\\taller-express-website",
+  "branch": "main",
+  "status": "active",
+  "current_milestone": "M6-CARVIS-BridgeOperativo",
+  "current_milestone_label": "Puente CARVIS website -> plataforma operativa (turno multi-turno, solicitud firmada HMAC, health check)",
+  "milestone_status": "operativo en producción; endurecimiento incremental en curso",
+  "deployment_url": "https://tallerexpress.one",
+  "vercel_project": "denysoft/taller-express",
+  "last_verified_commit": "14afe08",
+  "last_verified_date": "2026-11-22",
+  "stack": [
+    "Next.js 16.2.6 (App Router, Turbopack)",
+    "React 19.2.4",
+    "TypeScript 5",
+    "Tailwind CSS 4",
+    "MDX local (next-mdx-remote + gray-matter)",
+    "GSAP + ScrollTrigger",
+    "MailerLite API",
+    "Vercel"
+  ],
+  "views": {
+    "Home": [
+      "Estructura inicial y navegación base (Nav, Footer, ClientEffects, Analytics)",
+      "Homepage editorial con Hero, CategoryMarquee, ArticlesGrid, Pillars, LeadMagnet e Intriga",
+      "Sistema visual de marca Taller Express (tokens te-*, tipografía display/body, modo claro y oscuro)",
+      "Animaciones GSAP con respeto a prefers-reduced-motion y clases te-anime-text / te-anime-top / te-anime-left"
+    ],
+    "Blog": [
+      "Capa de datos MDX en lib/mdx.ts y lib/articles.ts (getAllArticles, getArticleBySlug, getArticlesByCategory, getRelatedArticles, getLatestArticles)",
+      "Listado /blog con CategoryFilter client-side, paginación de 9 artículos e ISR (revalidate = 3600)",
+      "Plantilla /blog/[slug] con TOC, tablas responsivas, RelatedArticles, ShareWidget, metadata dinámica y generateStaticParams",
+      "Contenido publicado: aceite, costo de cambio de aceite, frenos y duración de llantas en El Salvador"
+    ],
+    "Captacion": [
+      "Route Handler POST /api/subscribe conectado a MailerLite (grupo waitlist)",
+      "Route Handler POST /api/lead-magnet conectado a MailerLite (grupo lead magnet + campo last_name)",
+      "Hook useMailerLite con estados idle/loading/success/error y mensajes inline",
+      "Componente EmailCapture reutilizado en Hero, LeadMagnet, Intriga, fin de artículo y /guia"
+    ],
+    "CARVIS": [
+      "Widget flotante CarvisWidget montado globalmente en app/layout.tsx",
+      "Motor de conversación multi-turno con memoria acumulada (lib/carvis/conversation.ts) y persistencia en localStorage (carvis.memory.v1)",
+      "Catálogo y zonas del piloto (OIL_CHANGE, BRAKES_SUSPENSION, DIAGNOSTIC_SCAN, TIRES_ALIGNMENT; SANTA_TECLA, ANTIGUO_CUSCATLAN, SAN_SALVADOR)",
+      "Validación server-side de payload, consentimiento (política 2026-11) y canal CARVIS_WEB",
+      "Firma AXOM HMAC-SHA256 con headers x-axom-timestamp, x-axom-signature, x-tenant-id e idempotency-key",
+      "Rate limiting en memoria para turnos y envíos de solicitud",
+      "Indicador de salud del motor (plataforma operativa + AXOM Engage) en el widget"
+    ],
+    "API": [
+      "POST /api/carvis/turn (proxy al turno público de CARVIS con memoria local)",
+      "POST /api/carvis/requests (solicitud firmada al Agent Tool Gateway)",
+      "GET /api/carvis/status (health de plataforma y Engage)",
+      "POST /api/subscribe y POST /api/lead-magnet"
+    ],
+    "SEO": [
+      "Metadatos globales, Open Graph y Twitter Cards en app/layout.tsx",
+      "Sitemap dinámico y robots.txt",
+      "Google Analytics 4 condicionado a producción",
+      "Verificación de Google Search Console",
+      "Metadata dinámica por artículo con imagen OG"
+    ],
+    "PaginasSecundarias": [
+      "/guia (lead magnet placeholder permanente)",
+      "/privacidad alineada al aviso operativo de servicio",
+      "404 y navegación compartida Nav/Footer"
+    ],
+    "Governance": [
+      "Protocolo AXOM en .agent/rules/axom-protocol.md y AGENTS.md",
+      "Estado persistente y features protegidas en .axom/"
+    ],
+    "Testing": [
+      "Pruebas de conversación CARVIS en tests/carvis-conversation.test.ts (node --test via tsx)"
+    ]
+  },
+  "completed_milestones": [
+    "M0-Setup",
+    "M1-Homepage",
+    "M2-Blog-MDX",
+    "M3-SEO-Analytics",
+    "M4-MailerLite-Captacion",
+    "M5-CARVIS-Widget-MultiTurno",
+    "M6-CARVIS-BridgeOperativo"
+  ],
+  "milestone_evidence": {
+    "M2-Blog-MDX": ["ed77303", "77a6a4c", "0c50224"],
+    "M3-SEO-Analytics": ["40d260b", "20881e2", "afff8d8", "f451799"],
+    "M4-MailerLite-Captacion": ["501888f"],
+    "M5-CARVIS-Widget-MultiTurno": ["90e117d", "9298f19"],
+    "M6-CARVIS-BridgeOperativo": ["14afe08", "d0ac974", "f25b8a8"]
+  },
+  "pending_tasks": [
+    "Endurecer extracción de placa y ventanas de pickup en CARVIS (M6)",
+    "Cobertura de pruebas para validación de solicitudes y firma HMAC",
+    "Evaluar /servicios, /como-funciona y /contacto de la fase Reveal sin romper rutas actuales"
+  ]
+}
